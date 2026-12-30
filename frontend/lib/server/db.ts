@@ -167,6 +167,8 @@ export function nextOrderId(db: Db) {
 }
 
 async function save(db: Db) {
+  // Vercel's servers don't keep files, so saving there needs the database.
+  if (process.env.VERCEL) throw new Error("The database is not connected yet: add a Neon Postgres database to this project in Vercel → Storage.");
   await fs.mkdir(DATA_DIR, { recursive: true });
   const tmp = `${FILE}.${process.pid}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(db, null, 1));

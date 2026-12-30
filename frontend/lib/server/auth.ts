@@ -15,6 +15,7 @@ const ADMIN_HOURS = 12;
 // A secret saved once in the data folder (or given as LF_SESSION_SECRET) signs login cookies.
 async function fileSecret(name: string, envValue: string | undefined, make: () => string) {
   if (envValue) return envValue;
+  if (process.env.VERCEL) throw new Error(`Missing setting: add ${name === "admin-password.txt" ? "LF_ADMIN_PASSWORD" : "LF_SESSION_SECRET"} in Vercel → Project → Settings → Environment Variables.`);
   const file = path.join(DATA_DIR, name);
   try {
     return (await fs.readFile(file, "utf8")).trim();

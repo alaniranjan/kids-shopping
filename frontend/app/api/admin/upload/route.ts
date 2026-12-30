@@ -24,6 +24,13 @@ export async function POST(req: Request) {
   const ext = imageType(buf);
   if (!ext) return json({ error: "Only JPG, PNG or WebP images are allowed." }, 400);
   const name = `${Date.now().toString(36)}-${randomBytes(6).toString("hex")}.${ext}`;
+  // On Vercel, photos go to Vercel Blob storage (the server's disk is not kept).
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    const { put } = await import("@vercel/blob");
+    const blob = await put(`products/${name}`, buf, { access: "public", contentType: ext === "jpg" ? "image/jpeg" : `image/${ext}`, addRandomSuffix: false });
+    return json({ url: blob.url }, 201);
+  }
+  if (process.env.VERCEL) return json({ error: "Photo uploads need Vercel Blob storage: add a Blob store to this project in Vercel → Storage." }, 500);
   await fs.mkdir(UPLOAD_DIR, { recursive: true });
   await fs.writeFile(path.join(UPLOAD_DIR, name), buf);
   return json({ url: `/uploads/${name}` }, 201);

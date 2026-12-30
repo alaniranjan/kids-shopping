@@ -81,17 +81,65 @@ const EMPTY = { customers: [], orders: [], transactions: [], messages: [] };
 // First run: start the master catalogue from data/products.json, all published.
 const seed = () => (seedProducts as Product[]).map((p) => ({ ...p, published: true, stock: p.inStock ? 10 : 0 }));
 
-async function load(): Promise<Db> {
+// Where data lives: a Postgres database when DATABASE_URL is set (on Vercel), otherwise the .data folder.
+const PG_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || "";
+
+/** Fill in defaults for anything missing, then convert old order numbers. */
+function complete(db: Partial<Db>): { db: Db; changed: boolean } {
+  const full = { ...structuredClone(EMPTY), ...db, products: db.products ?? seed(), charges: { ...DEFAULT_CHARGES, ...db.charges, surge: { ...DEFAULT_CHARGES.surge, ...db.charges?.surge } }, delivery: { ...structuredClone(DEFAULT_DELIVERY), ...db.delivery, hours: { ...DEFAULT_DELIVERY.hours, ...db.delivery?.hours } }, whatsapp: { ...DEFAULT_WHATSAPP, ...db.whatsapp, templates: { ...DEFAULT_WHATSAPP.templates, ...db.whatsapp?.templates } } } as Db;
+  return { db: full, changed: renumberOldOrders(full) };
+}
+
+async function loadFile(): Promise<Db> {
   let db: Partial<Db> = {};
   try {
     db = JSON.parse(await fs.readFile(FILE, "utf8"));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
   }
-  const full = { ...structuredClone(EMPTY), ...db, products: db.products ?? seed(), charges: { ...DEFAULT_CHARGES, ...db.charges, surge: { ...DEFAULT_CHARGES.surge, ...db.charges?.surge } }, delivery: { ...structuredClone(DEFAULT_DELIVERY), ...db.delivery, hours: { ...DEFAULT_DELIVERY.hours, ...db.delivery?.hours } }, whatsapp: { ...DEFAULT_WHATSAPP, ...db.whatsapp, templates: { ...DEFAULT_WHATSAPP.templates, ...db.whatsapp?.templates } } } as Db;
-  if (renumberOldOrders(full)) await save(full);
+  const { db: full, changed } = complete(db);
+  if (changed) await save(full);
   return full;
 }
+
+// ── Postgres: the whole shop is one JSON document in one row, locked while it changes ──
+type Pool = import("pg").Pool;
+let pool: Promise<Pool> | null = null;
+function pg(): Promise<Pool> {
+  pool ??= (async () => {
+    const { Pool } = await import("pg");
+    const p = new Pool({ connectionString: PG_URL, max: 3, idleTimeoutMillis: 10_000 });
+    await p.query("create table if not exists lf_store (id int primary key, data jsonb not null, updated_at timestamptz not null default now())");
+    await p.query("insert into lf_store (id, data) values (1, '{}'::jsonb) on conflict (id) do nothing");
+    return p;
+  })().catch((e) => { pool = null; throw e; });
+  return pool;
+}
+
+async function loadPg(): Promise<Db> {
+  const { rows } = await (await pg()).query("select data from lf_store where id = 1");
+  return complete(rows[0]?.data ?? {}).db;
+}
+
+async function updatePg<T>(fn: (db: Db) => T | Promise<T>): Promise<T> {
+  const client = await (await pg()).connect();
+  try {
+    await client.query("begin");
+    const { rows } = await client.query("select data from lf_store where id = 1 for update"); // other servers wait here
+    const { db } = complete(rows[0]?.data ?? {});
+    const result = await fn(db);
+    await client.query("update lf_store set data = $1, updated_at = now() where id = 1", [JSON.stringify(db)]);
+    await client.query("commit");
+    return result;
+  } catch (e) {
+    await client.query("rollback").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+const load = () => (PG_URL ? loadPg() : loadFile());
 
 const ORDER_NO = new RegExp(`^${ORDER_PREFIX}(\\d+)$`);
 
@@ -135,9 +183,13 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 
 export const readDb = () => serial(load);
 
+/** True when data is kept in Postgres (e.g. on Vercel). */
+export const usingDatabase = !!PG_URL;
+
 export function updateDb<T>(fn: (db: Db) => T | Promise<T>): Promise<T> {
+  if (PG_URL) return serial(() => updatePg(fn));
   return serial(async () => {
-    const db = await load();
+    const db = await loadFile();
     const result = await fn(db);
     await save(db);
     return result;

@@ -1,0 +1,19 @@
+# dependencies and builds
+node_modules/
+.next/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# private data: customers, orders, admin password, session secret, uploads (never commit)
+.data/
+.env
+.env.*
+
+# Mac / USB drive leftovers
+._*
+.DS_Store
+.Spotlight-V100/
+.Trashes/
+.fseventsd/
+.TemporaryItems/

@@ -1,0 +1,17 @@
+LITTLE FACTORY WEBSITE - DELIVERY VERSION
+
+Included:
+- Actual three store photos supplied by the owner
+- Six toy categories and starting prices supplied by the owner
+- WhatsApp enquiry list to +91 95352 12346
+- Home delivery AND store pickup information
+- Store contact/location section
+- Mobile-friendly layout
+
+Important limitations before launch:
+- This is a catalogue + WhatsApp enquiry website, not a live ecommerce checkout.
+- It does not accept online card/UPI payments, calculate delivery charges, reserve inventory or manage orders.
+- To enable live online payments, Little Factory must create and verify a merchant account with a payment provider, then integrate its hosted checkout securely.
+- Product-level photos, exact selling prices, stock quantities, delivery zones/fees, exact store address and opening hours still need owner confirmation.
+- Domain registration and hosting must be purchased/connected by the owner. Suggested domain: littlefactorytoys.in (availability not checked).
+- Do not publish until all business details and prices are verified.

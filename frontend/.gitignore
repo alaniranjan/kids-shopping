@@ -1,0 +1,7 @@
+node_modules
+.next
+._*
+.DS_Store
+
+# customer, order and admin data (never commit)
+/.data
